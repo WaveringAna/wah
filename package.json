@@ -16,8 +16,14 @@
     "@atproto/crypto": "^0.4.4",
     "@atproto/jwk-jose": "^0.1.8",
     "@atproto/oauth-client-node": "^0.2.24",
+    "@helia/http": "^2.1.2",
+    "@helia/unixfs": "^5.0.3",
     "handlebars": "^4.7.8",
+    "helia": "^5.4.2",
     "hono": "^4.7.11",
     "pug": "^3.0.3"
-  }
+  },
+  "trustedDependencies": [
+    "@ipshipyard/node-datachannel"
+  ]
 }

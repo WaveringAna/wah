@@ -1,0 +1,22 @@
+{
+    "lexicon": 1,
+    "id": "com.lfs-pds.host",
+    "defs": {
+        "main": {
+            "type": "record",
+            "description": "Defines where files are stored that lfs-pds.pointers point to",
+            "key": "any",
+            "record": {
+                "type": "object",
+                "required": ["uri"],
+                "properties": {
+                    "uri": {
+                        "type": "string",
+                        "description": "The URI of the host",
+                        "format": "uri"
+                    }
+                }
+            }
+        }
+    }
+}

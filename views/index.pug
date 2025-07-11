@@ -38,22 +38,14 @@ html
 
     p#sessionInfo(style="margin-top:1rem;")
 
-    section#plonkSection(style="display:none; margin-top:2rem;")
-      h2 Your Plonks
-
-      h3 Create New Plonk
+    section#nkpSection(style="display:none; margin-top:2rem;")
+      h2 NKP File Storage
       div(style="margin-bottom:1rem;")
-        input#plonkTitle(type="text" placeholder="Title" style="width:60%;max-width:300px;padding:0.5rem;")
-        select#plonkLang(style="padding:0.5rem;")
-          option(value="plaintext") plaintext
-          option(value="javascript") javascript
-          option(value="typescript") typescript
-          option(value="python") python
-          option(value="go") go
-      textarea#plonkCode(rows="10" style="width:100%;padding:0.5rem;")
-      button#plonkSubmit(style="padding:0.5rem 1rem;margin-top:0.5rem;") Post
-
-      div#plonkList(style="margin-top:2rem;")
+          input#nkpFile(type="file" style="padding:0.5rem;")
+          input#nkpFilename(type="text" placeholder="Optional filename" style="padding:0.5rem; width:200px;")
+          button#nkpUploadBtn(style="padding:0.5rem 1rem;") Upload
+          span#nkpSpinner.spinner(style="display:none;")
+          ul#nkpList(style="margin-top:1rem; list-style:none; padding:0;")
 
     script.
       document.getElementById('loginButton').addEventListener('click', async () => {
@@ -92,32 +84,46 @@ html
           }
       });
 
-      async function loadPlonks() {
+      async function uploadNkpFile(file, filename) {
+          const form = new FormData();
+          form.append('file', file);
+          if (filename) form.append('filename', filename);
+          const res = await fetch('/nkp/upload', { method: 'POST', body: form });
+          if (!res.ok) throw new Error(await res.text());
+          return res.json();
+      }
+
+      function renderFile(rec) {
+          const li = document.createElement('li');
+          li.style.marginBottom = '0.5rem';
+
+          const cid = rec.value.pointerUri.split('/').pop();
+          const a = document.createElement('a');
+          a.href = `/lfs/${cid}`;
+          a.textContent = `${rec.value.filename}  (${(rec.value.size/1e6).toFixed(2)} MB)`;
+          a.target = '_blank';
+
+          li.appendChild(a);
+          return li;
+      }
+
+      function toggleNkpSection(show) {
+          document.getElementById('nkpSection').style.display = show ? 'block' : 'none';
+      }
+
+      async function loadFiles() {
           try {
-              const res = await fetch('/plonk/getPlonks');
+              const res = await fetch('/nkp/files');
               if (!res.ok) throw new Error('Failed');
               const data = await res.json();
-              const listEl = document.getElementById('plonkList');
+              const listEl = document.getElementById('nkpList');
               listEl.innerHTML = '';
               if (!data.records || data.records.length === 0) {
-                  listEl.textContent = 'No pastes yet.';
+                  listEl.textContent = 'No files yet.';
                   return;
               }
               for (const rec of data.records) {
-                  const card = document.createElement('div');
-                  card.style.border = '1px solid #ccc';
-                  card.style.padding = '1rem';
-                  card.style.marginBottom = '1rem';
-
-                  const title = document.createElement('h3');
-                  title.textContent = rec.value?.title || 'Untitled';
-                  card.appendChild(title);
-
-                  const pre = document.createElement('pre');
-                  pre.textContent = rec.value?.code || '';
-                  card.appendChild(pre);
-
-                  listEl.appendChild(card);
+                  listEl.appendChild(renderFile(rec));
               }
           } catch (err) {
               console.error(err);
@@ -129,36 +135,40 @@ html
               const res = await fetch('/api/auth/status');
               const data = await res.json();
               const info = document.getElementById('sessionInfo');
-              const plonkSection = document.getElementById('plonkSection');
               if (data.authenticated && data.user?.sub) {
                   info.textContent = `Logged in as: ${data.user.sub}`;
-                  plonkSection.style.display = 'block';
-                  await loadPlonks();
+                  toggleNkpSection(true);
+                  await loadFiles();
               } else {
                   info.textContent = 'Not logged in';
-                  plonkSection.style.display = 'none';
+                  toggleNkpSection(false);
               }
           } catch (err) {
               console.error(err);
           }
       }
 
-      document.getElementById('plonkSubmit').addEventListener('click', async () => {
-          const title = document.getElementById('plonkTitle').value.trim();
-          const lang = document.getElementById('plonkLang').value;
-          const code = document.getElementById('plonkCode').value;
-          if (!code) { alert('Code required'); return; }
+      document.getElementById('nkpUploadBtn').addEventListener('click', async () => {
+          const fileInput = document.getElementById('nkpFile');
+          const filenameInput = document.getElementById('nkpFilename');
+          const spinner = document.getElementById('nkpSpinner');
+          const list = document.getElementById('nkpList');
+
+          const file = fileInput.files?.[0];
+          if (!file) { alert('Choose a file first'); return; }
+
+          spinner.style.display = 'inline-block';
           try {
-              const res = await fetch('/plonk/post', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ title, lang, code })
-              });
-              if (!res.ok) throw new Error('Post failed');
-              document.getElementById('plonkCode').value='';
-              await loadPlonks();
-          } catch(e){ console.error(e); alert('Failed to post'); }
+              const result = await uploadNkpFile(file, filenameInput.value.trim());
+              await loadFiles();
+              fileInput.value = '';
+              filenameInput.value = '';
+          } catch (err) {
+              console.error(err);
+              alert(`Upload failed: ${err.message}`);
+          } finally {
+              spinner.style.display = 'none';
+          }
       });
 
-      // Run on page load
       checkStatus(); 

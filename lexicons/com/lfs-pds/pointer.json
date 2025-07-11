@@ -1,0 +1,46 @@
+{
+    "lexicon": 1,
+    "id": "com.lfs-pds.pointer",
+    "defs": {
+        "main": {
+            "type": "record",
+            "description": "A pointer to where a file is stored",
+            "key": "any",
+            "record": {
+                "type": "object",
+                "required": ["cid", "size"],
+                "properties": {
+                    "cid": {
+                        "type": "cid-link",
+                        "description": "The CID of the file",
+                        "minLength": 46,
+                        "maxLength": 46
+                    },
+                    "size": {
+                        "type": "integer",
+                        "description": "The size of the file in bytes",
+                        "minimum": 0
+                    },
+                    "mime": {
+                        "type": "string",
+                        "description": "The MIME type of the file (optional) (Highly recommended)"
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "description": "The date and time the pointer was last updated (optional)",
+                        "format": "datetime"
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "description": "The date and time the pointer will expire (optional)",
+                        "format": "datetime"
+                    },
+                    "createdBy": {
+                        "type": "string",
+                        "description": "Who created the pointer (optional)"
+                    }
+                }
+            }
+        }
+    }
+}
