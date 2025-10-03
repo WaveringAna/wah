@@ -27,7 +27,7 @@
     "datastore-fs": "^10.0.4",
     "handlebars": "^4.7.8",
     "helia": "^5.4.2",
-    "hono": "^4.7.11",
+    "hono": "^4.9.7",
     "kubo-rpc-client": "^5.2.0",
     "pug": "^3.0.3"
   },
