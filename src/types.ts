@@ -1,20 +1,7 @@
-import type { BlobRef } from "@atproto/api";
-
 export type Config = {
     domain: `https://${string}`;
     clientName: string;
 };
-
-export interface PlonkRecord {
-    uri: string;
-    cid: string;
-    value: {
-        title: string;
-        lang: string;
-        code: string;
-        createdAt: string;
-    };
-}
 
 /**
  * AT-Protocol record for `com.lfs-pds.pointer`
@@ -35,7 +22,7 @@ export interface LfsPointerRecord {
         /** Size of the object, in bytes */
         size: number;
 
-        /** IANA media type, e.g. “video/mp4” */
+        /** Optional IANA media type, e.g. “video/mp4” */
         mime?: string;
 
         /** Optional ISO 8601 timestamp of last mutation */

@@ -10,6 +10,8 @@ export async function createPointerRecord(
     repoDid: string,
     buf: Uint8Array,
     mime: string,
+    uploadId: string,
+    filename?: string,
 ): Promise<{ cid: string; pointerUri: string; size: number; mime: string }> {
     // Ensure host record points to ipfs://
     try {
@@ -21,6 +23,7 @@ export async function createPointerRecord(
         const val = hostRec.data.value as { uri: string }
         if (val.uri !== 'ipfs://') throw new Error('non-ipfs host')
     } catch {
+        console.log(`[${uploadId}] [LFS] No host record, creating...`);
         await agent.com.atproto.repo.putRecord({
             repo: repoDid,
             collection: 'com.lfs-pds.host',
@@ -31,7 +34,9 @@ export async function createPointerRecord(
     }
 
     // Upload to IPFS
-    const cid = await uploadToIpfs(buf)
+    console.log(`[${uploadId}] [LFS] Uploading to IPFS...`);
+    const cid = await uploadToIpfs(buf, uploadId, filename)
+    console.log(`[${uploadId}] [LFS] IPFS upload done`, cid)
 
     const pointerRecord = {
         $type: 'com.lfs-pds.pointer',
@@ -39,8 +44,10 @@ export async function createPointerRecord(
         size: buf.length,
         mime,
         updatedAt: new Date().toISOString(),
+        ...(filename ? { filename } : {}),
     }
 
+    console.log(`[${uploadId}] [LFS] Writing pointer record...`);
     const put = await agent.com.atproto.repo.putRecord({
         repo: repoDid,
         collection: 'com.lfs-pds.pointer',
@@ -49,7 +56,12 @@ export async function createPointerRecord(
         validate: false,
     })
 
-    if (!put.success) throw new Error('pointer write failed')
+    if (!put.success) {
+        console.error(`[${uploadId}] [LFS] pointer write failed`)
+        throw new Error('pointer write failed')
+    }
+
+    console.log(`[${uploadId}] [LFS] pointer record written`, (put.data as any).uri);
 
     return {
         cid,
@@ -81,11 +93,15 @@ export const createLfsRoutes = (client: NodeOAuthClient) => {
         const session = await client.restore(sub, 'auto')
         const agent = new Agent(session)
 
+        const uploadId = crypto.randomUUID().slice(0, 8);
+        console.log(`[${uploadId}] [LFS] Direct upload started`);
         const { cid, pointerUri, size, mime } = await createPointerRecord(
             agent,
             sub,
             buf,
-            file.type || 'application/octet-stream'
+            file.type || 'application/octet-stream',
+            uploadId,
+            file.name,
         )
 
         const pointer = { cid, size, mime }
@@ -111,13 +127,14 @@ export const createLfsRoutes = (client: NodeOAuthClient) => {
             });
 
             if (rec.success) {
-                const pointer = rec.data.value as { cid: string; mime?: string };
+                const pointer = rec.data.value as { cid: string; mime?: string; filename?: string };
                 const { catFromIpfs } = await import('../utils/ipfs');
                 try {
                     const stream = await catFromIpfs(pointer.cid);
                     return new Response(stream, {
                         headers: {
-                            'Content-Type': pointer.mime || 'application/octet-stream'
+                            'Content-Type': pointer.mime || 'application/octet-stream',
+                            ...(pointer.filename ? { 'Content-Disposition': `attachment; filename="${pointer.filename}"` } : {}),
                         }
                     });
                 } catch (e) {

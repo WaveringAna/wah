@@ -25,6 +25,11 @@
                         "type": "string",
                         "description": "The MIME type of the file (optional) (Highly recommended)"
                     },
+                    "filename": {
+                        "type": "string",
+                        "description": "Original filename (optional)",
+                        "maxLength": 255
+                    },
                     "updatedAt": {
                         "type": "string",
                         "description": "The date and time the pointer was last updated (optional)",

@@ -10,6 +10,9 @@ html
         padding: 2rem;
         line-height: 1.5;
       }
+      input, button {
+        font: inherit;
+      }
       .spinner {
         display: inline-block;
         width: 16px;
@@ -24,151 +27,199 @@ html
         0% { transform: rotate(0deg); }
         100% { transform: rotate(360deg); }
       }
+      #uploadList li {
+        margin-bottom: 0.5rem;
+      }
   body
-    h1 #{title}
-    p This is the OAuth backend service.
+    h1 OAuth Backend Demo
     p Domain: #{domain}
     p Client Name: #{clientName}
 
-    h2 Login
-    div
-      input#handle(type="text" placeholder="Bluesky handle" style="padding:0.5rem; width: 60%; max-width:300px;")
-      button#loginButton(style="padding:0.5rem 1rem;") Login
+    //- AUTH SECTION
+    div#authSection
+      input#handle(type="text" placeholder="Bluesky handle" style="padding:0.5rem; width:60%; max-width:300px;")
+      button#loginBtn(style="padding:0.5rem 1rem;") Login
       span#loginSpinner.spinner(style="display:none;")
 
-    p#sessionInfo(style="margin-top:1rem;")
+    //- SESSION (VISIBLE AFTER LOGIN)
+    div#sessionSection(style="display:none; margin-top:1rem;")
+      span Logged in as: 
+      span#userSub(style="font-weight:bold;")
+      button#logoutBtn(style="margin-left:1rem; padding:0.25rem 0.75rem;") Logout
+      span#logoutSpinner.spinner(style="display:none;")
 
-    section#nkpSection(style="display:none; margin-top:2rem;")
-      h2 NKP File Storage
+    hr
+
+    //- UPLOAD SECTION (VISIBLE AFTER LOGIN)
+    div#uploadSection(style="display:none;")
+      h2 Upload File
       div(style="margin-bottom:1rem;")
-          input#nkpFile(type="file" style="padding:0.5rem;")
-          input#nkpFilename(type="text" placeholder="Optional filename" style="padding:0.5rem; width:200px;")
-          button#nkpUploadBtn(style="padding:0.5rem 1rem;") Upload
-          span#nkpSpinner.spinner(style="display:none;")
-          ul#nkpList(style="margin-top:1rem; list-style:none; padding:0;")
+        input#fileInput(type="file" style="padding:0.5rem;")
+        input#fileName(type="text" placeholder="Optional filename" style="padding:0.5rem; width:200px;")
+        button#uploadBtn(style="padding:0.5rem 1rem;") Upload
+        span#uploadSpinner.spinner(style="display:none;")
+
+      h2(style="margin-top:2rem;") Your Files
+      ul#uploadList
 
     script.
-      document.getElementById('loginButton').addEventListener('click', async () => {
-          const loginButton = document.getElementById('loginButton');
-          const spinner = document.getElementById('loginSpinner');
-          const handleInput = document.getElementById('handle');
-          const handle = handleInput.value.trim();
-          if (!handle) {
-              alert('Please enter your Bluesky handle');
-              handleInput.focus();
-              return;
-          }
-          // show spinner & disable button
-          spinner.style.display = 'inline-block';
-          loginButton.disabled = true;
-          try {
-              const res = await fetch('/api/auth/signin', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ handle })
-              });
-              if (!res.ok) throw new Error('Request failed');
-              const data = await res.json();
-              if (data.url) {
-                  window.location.href = data.url;
-              } else {
-                  alert('Unexpected response');
-              }
-          } catch (err) {
-              console.error(err);
-              alert('Signin failed');
-          } finally {
-              // hide spinner & re-enable button only if still on page
-              spinner.style.display = 'none';
-              loginButton.disabled = false;
-          }
+      // Utility to show / hide elements
+      function show(el, on) { el.style.display = on ? '' : 'none'; }
+
+      async function api(path, opts = {}) {
+        const res = await fetch(path, opts);
+        if (!res.ok) throw new Error(await res.text());
+        return res.json();
+      }
+
+      // LOGIN
+      document.getElementById('loginBtn').addEventListener('click', async () => {
+        const handleInput = document.getElementById('handle');
+        const handle = handleInput.value.trim();
+        if (!handle) { alert('Enter your handle'); return; }
+        const spinner = document.getElementById('loginSpinner');
+        const btn = document.getElementById('loginBtn');
+        show(spinner, true); btn.disabled = true;
+        try {
+          const { url } = await api('/api/auth/signin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ handle })
+          });
+          window.location.href = url;
+        } catch (e) {
+          alert('Signin failed'); console.error(e);
+        } finally { show(spinner, false); btn.disabled = false; }
       });
 
-      async function uploadNkpFile(file, filename) {
-          const form = new FormData();
-          form.append('file', file);
-          if (filename) form.append('filename', filename);
-          const res = await fetch('/nkp/upload', { method: 'POST', body: form });
+      // LOGOUT
+      document.getElementById('logoutBtn').addEventListener('click', async () => {
+        const spinner = document.getElementById('logoutSpinner');
+        const btn = document.getElementById('logoutBtn');
+        show(spinner, true); btn.disabled = true;
+        try {
+          await api('/api/auth/logout', { method: 'POST' });
+          // reset UI
+          document.getElementById('handle').value = '';
+          toggleAuth(false);
+        } catch (e) {
+          alert('Logout failed'); console.error(e);
+        } finally { show(spinner, false); btn.disabled = false; }
+      });
+
+      // UPLOAD
+      async function uploadFile() {
+        const fileInput = document.getElementById('fileInput');
+        const nameInput = document.getElementById('fileName');
+        const file = fileInput.files?.[0];
+        if (!file) { alert('Choose a file'); return; }
+        const li = document.createElement('li');
+        li.textContent = `Uploading: ${file.name}`;
+        const spinner = document.createElement('span'); spinner.className = 'spinner'; li.appendChild(spinner);
+        document.getElementById('uploadList').prepend(li);
+
+        const form = new FormData();
+        form.append('file', file);
+        if (nameInput.value.trim()) form.append('filename', nameInput.value.trim());
+
+        try {
+          const res = await fetch('/', { method: 'POST', body: form });
           if (!res.ok) throw new Error(await res.text());
-          return res.json();
+          const data = await res.json();
+          if (data.authorizeUrl) {
+            // Need to auth first
+            window.location.href = data.authorizeUrl;
+            return;
+          }
+          await loadFiles();
+          fileInput.value = '';
+          nameInput.value = '';
+        } catch (e) {
+          alert(`Upload failed: ${e.message}`); console.error(e);
+        } finally {
+          li.remove();
+        }
       }
+      document.getElementById('uploadBtn').addEventListener('click', () => uploadFile());
 
-      function renderFile(rec) {
-          const li = document.createElement('li');
-          li.style.marginBottom = '0.5rem';
-
-          const cid = rec.value.pointerUri.split('/').pop();
-          const a = document.createElement('a');
-          a.href = `/lfs/${cid}`;
-          a.textContent = `${rec.value.filename}  (${(rec.value.size/1e6).toFixed(2)} MB)`;
-          a.target = '_blank';
-
-          li.appendChild(a);
-          return li;
-      }
-
-      function toggleNkpSection(show) {
-          document.getElementById('nkpSection').style.display = show ? 'block' : 'none';
-      }
-
+      // LOAD FILES
       async function loadFiles() {
-          try {
-              const res = await fetch('/nkp/files');
-              if (!res.ok) throw new Error('Failed');
-              const data = await res.json();
-              const listEl = document.getElementById('nkpList');
-              listEl.innerHTML = '';
-              if (!data.records || data.records.length === 0) {
-                  listEl.textContent = 'No files yet.';
-                  return;
+        try {
+          const data = await api('/nkp/files');
+          const list = document.getElementById('uploadList');
+          list.innerHTML = '';
+          const arr = data.records || [];
+          if (arr.length === 0) { list.textContent = 'No files yet.'; return; }
+          for (const rec of arr) {
+            const li = document.createElement('li');
+            const cid = rec.value.pointerUri.split('/').pop();
+            const rkey = rec.uri.split('/').pop();
+
+            // Link
+            const a = document.createElement('a');
+            a.href = `/f/${encodeURIComponent(rec.value.filename)}`;
+            a.target = '_blank';
+            a.textContent = `${rec.value.filename}  (${(rec.value.size/1e6).toFixed(2)} MB)`;
+            li.appendChild(a);
+
+            // Pin status
+            const pinSpan = document.createElement('span');
+            pinSpan.style.marginLeft = '0.25rem';
+            pinSpan.textContent = rec.pinned ? '📌' : '⏳';
+            li.appendChild(pinSpan);
+
+            // Copy button
+            const copyBtn = document.createElement('button');
+            copyBtn.textContent = 'Copy link';
+            copyBtn.style.marginLeft = '0.5rem';
+            copyBtn.addEventListener('click', () => {
+              navigator.clipboard.writeText(window.location.origin + `/f/${encodeURIComponent(rec.value.filename)}`)
+                .then(() => { copyBtn.textContent = 'Copied!'; setTimeout(()=>copyBtn.textContent='Copy link', 1500); });
+            });
+            li.appendChild(copyBtn);
+
+            // Delete button
+            const delBtn = document.createElement('button');
+            delBtn.textContent = 'Delete';
+            delBtn.style.marginLeft = '0.5rem';
+            delBtn.addEventListener('click', async () => {
+              if (!confirm('Delete this file?')) return;
+              try {
+                await api(`/nkp/file/${rkey}`, { method: 'DELETE' });
+                li.remove();
+              } catch (e) {
+                alert('Delete failed');
+                console.error(e);
               }
-              for (const rec of data.records) {
-                  listEl.appendChild(renderFile(rec));
-              }
-          } catch (err) {
-              console.error(err);
+            });
+            li.appendChild(delBtn);
+
+            list.appendChild(li);
           }
+        } catch (e) { console.error(e); }
       }
 
+      // TOGGLE AUTH / UI
+      function toggleAuth(isAuth, userSub = '') {
+        show(document.getElementById('authSection'), !isAuth);
+        show(document.getElementById('sessionSection'), isAuth);
+        show(document.getElementById('uploadSection'), isAuth);
+        if (isAuth) {
+          document.getElementById('userSub').textContent = userSub;
+          loadFiles();
+        }
+      }
+
+      // CHECK STATUS ON LOAD
       async function checkStatus() {
-          try {
-              const res = await fetch('/api/auth/status');
-              const data = await res.json();
-              const info = document.getElementById('sessionInfo');
-              if (data.authenticated && data.user?.sub) {
-                  info.textContent = `Logged in as: ${data.user.sub}`;
-                  toggleNkpSection(true);
-                  await loadFiles();
-              } else {
-                  info.textContent = 'Not logged in';
-                  toggleNkpSection(false);
-              }
-          } catch (err) {
-              console.error(err);
+        try {
+          const data = await api('/api/auth/status');
+          if (data.authenticated && data.user?.sub) {
+            toggleAuth(true, data.user.sub);
+          } else {
+            toggleAuth(false);
           }
+        } catch (e) { console.error(e); }
       }
-
-      document.getElementById('nkpUploadBtn').addEventListener('click', async () => {
-          const fileInput = document.getElementById('nkpFile');
-          const filenameInput = document.getElementById('nkpFilename');
-          const spinner = document.getElementById('nkpSpinner');
-          const list = document.getElementById('nkpList');
-
-          const file = fileInput.files?.[0];
-          if (!file) { alert('Choose a file first'); return; }
-
-          spinner.style.display = 'inline-block';
-          try {
-              const result = await uploadNkpFile(file, filenameInput.value.trim());
-              await loadFiles();
-              fileInput.value = '';
-              filenameInput.value = '';
-          } catch (err) {
-              console.error(err);
-              alert(`Upload failed: ${err.message}`);
-          } finally {
-              spinner.style.display = 'none';
-          }
-      });
 
       checkStatus(); 

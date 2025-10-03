@@ -1,6 +1,10 @@
 import { Hono } from 'hono'
 import type { NodeOAuthClient } from '@atproto/oauth-client-node'
 import { OAuthSession } from '@atproto/oauth-client-node'
+import { Agent } from '@atproto/api'
+import { TID } from '@atproto/common-web'
+import { createPointerRecord } from './lfs'
+import { uploadStore } from '../utils/uploadStore'
 import { sessionStore } from '../oauth-client'
 import type { Config } from '../types'
 import { 
@@ -11,6 +15,7 @@ import {
     verifySignedToken,
     COOKIE_NAME 
 } from '../utils/auth'
+import { completeNkpUpload } from './nkp'
 
 const router = new Hono()
 
@@ -30,13 +35,42 @@ export const createAuthRoutes = (client: NodeOAuthClient, config: Config) => {
     router.get('/api/auth/callback', async (c) => {
         try {
             const params = new URL(c.req.url).searchParams
+            const urlStateParam = params.get('state') || undefined
+
+            console.log('[AUTH] Callback received', { urlStateParam })
+
             const result = await client.callback(params)
+
+            const appState = result.state || undefined
+            console.log('[AUTH] callback result.state', appState)
+
             if (!result?.session) {
                 return c.json({ error: 'Authentication failed' }, 400)
             }
-            const token = createSignedToken(result.session.sub)
+
+            const sub = result.session.sub
+
+            // If a pending upload exists for this OAuth state, finish the upload now
+            if (appState && uploadStore.has(appState)) {
+                const pendingUpload = uploadStore.get(appState)!
+                const { uploadId, buf, filename, mime } = pendingUpload
+                console.log(`[${uploadId}] [AUTH] Found pending upload for appState`, { appState })
+                try {
+                    const agent = new Agent(result.session)
+                    await completeNkpUpload(uploadId, agent, sub, buf, mime, filename)
+                    uploadStore.delete(appState)
+                    console.log(`[${uploadId}] [AUTH] Pending upload cleared from store`, { appState })
+                } catch (uploadErr) {
+                    console.error(`[${uploadId}] [AUTH] Pending upload processing failed`, uploadErr)
+                }
+            }
+
+            console.log('[AUTH] Generating session cookie for', sub)
+            const token = createSignedToken(sub)
             const cookie = serializeCookie(COOKIE_NAME, token, { maxAge: 60 * 60 * 24 * 7 })
             const res = c.redirect(config.domain, 302)
+
+            console.log('[AUTH] Redirecting to', config.domain)
             res.headers.set('Set-Cookie', cookie)
             return res
         } catch (err) {
